@@ -19,7 +19,6 @@ import {
   SALES_FORMATS,
   SALES_METHODOLOGIES,
 } from "@/lib/domain/methodologies";
-import { createPreviewSession } from "@/lib/client/training-preview-store";
 import type {
   ClientPersona,
   DifficultyLevel,
@@ -66,6 +65,8 @@ function SalesConfiguratorInner() {
   const [examTimeLimitSec, setExamTimeLimitSec] = React.useState(
     String(profile.examTimeLimitSec || 180)
   );
+  const [starting, setStarting] = React.useState(false);
+  const [startError, setStartError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     setMethodologyCode(initialMethod);
@@ -77,27 +78,51 @@ function SalesConfiguratorInner() {
   const selectedPersona =
     CLIENT_PERSONAS.find((p) => p.id === persona) ?? CLIENT_PERSONAS[0];
 
-  const handleStart = (e: React.FormEvent) => {
+  const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
+    setStartError(null);
+    setStarting(true);
+
     const resolvedSphere =
       sphereMode === "custom" && customSphere.trim()
         ? customSphere.trim()
         : businessSphere;
 
-    const session = createPreviewSession({
-      track: "sales",
-      format,
-      difficulty,
-      isExamMode,
-      examTimeLimitSec: Number(examTimeLimitSec) || 180,
-      methodology: methodologyCode,
-      businessSphere: resolvedSphere,
-      clientPersona: persona,
-      customProduct: customProduct.trim() || undefined,
-      customAudience: customAudience.trim() || undefined,
-    });
+    try {
+      const res = await fetch("/api/trainings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "sales",
+          format,
+          difficulty,
+          isExamMode,
+          examTimeLimitSec: Number(examTimeLimitSec) || 180,
+          methodology: methodologyCode,
+          businessSphere: resolvedSphere,
+          clientPersona: persona,
+          customProduct: customProduct.trim() || undefined,
+          customAudience: customAudience.trim() || undefined,
+        }),
+      });
 
-    router.push(`/training/${session.id}`);
+      const data = (await res.json()) as {
+        session?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !data.session) {
+        setStartError(
+          data.error ?? "Не удалось запустить тренировку через AI API."
+        );
+        return;
+      }
+
+      router.push(`/training/${data.session.id}`);
+    } catch {
+      setStartError("Ошибка сети при обращении к серверу.");
+    } finally {
+      setStarting(false);
+    }
   };
 
   return (
@@ -135,9 +160,7 @@ function SalesConfiguratorInner() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Methodologies & Configuration */}
         <div className="flex flex-col gap-6 lg:col-span-8">
-          {/* 1. Methodology grid */}
           <Card>
             <CardHeader>
               <CardTitle>1. Выберите методику (12 фреймворков)</CardTitle>
@@ -173,7 +196,6 @@ function SalesConfiguratorInner() {
             </CardContent>
           </Card>
 
-          {/* 2. Format */}
           <Card>
             <CardHeader>
               <CardTitle>2. Формат тренировки</CardTitle>
@@ -213,7 +235,6 @@ function SalesConfiguratorInner() {
             </CardContent>
           </Card>
 
-          {/* 3. Sphere, Difficulty, Persona & Context */}
           <Card>
             <CardHeader>
               <CardTitle>3. Сфера бизнеса, сложность и характер клиента</CardTitle>
@@ -259,7 +280,6 @@ function SalesConfiguratorInner() {
                 />
               </div>
 
-              {/* Client Persona */}
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-ink-primary">
@@ -298,7 +318,6 @@ function SalesConfiguratorInner() {
                 </div>
               </div>
 
-              {/* Optional Product & Audience */}
               <div className="grid grid-cols-1 gap-4 border-t border-border-default pt-4 sm:grid-cols-2">
                 <Textarea
                   label="Ваш продукт или услуга (опционально)"
@@ -316,7 +335,6 @@ function SalesConfiguratorInner() {
                 />
               </div>
 
-              {/* Exam mode */}
               <div className="flex flex-col gap-3 rounded-xl border border-border-default bg-canvas p-4 sm:flex-row sm:items-center sm:justify-between">
                 <label className="flex items-start gap-3 cursor-pointer">
                   <input
@@ -356,7 +374,6 @@ function SalesConfiguratorInner() {
           </Card>
         </div>
 
-        {/* Right: Methodology Reference & Launch Summary */}
         <div className="flex flex-col gap-6 lg:col-span-4">
           <Card className="sticky top-20">
             <CardHeader>
@@ -399,10 +416,21 @@ function SalesConfiguratorInner() {
                 </div>
               ) : null}
 
-              <Button type="submit" size="lg" className="w-full">
+              {startError ? (
+                <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                  {startError}
+                </div>
+              ) : null}
+
+              <Button
+                type="submit"
+                size="lg"
+                isLoading={starting}
+                className="w-full"
+              >
                 <Play className="h-4 w-4" />
-                <span>Начать тренировку</span>
-                <ArrowRight className="h-4 w-4" />
+                <span>{starting ? "Генерация задания AI…" : "Начать тренировку"}</span>
+                {!starting ? <ArrowRight className="h-4 w-4" /> : null}
               </Button>
             </CardContent>
           </Card>

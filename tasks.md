@@ -43,10 +43,10 @@
 - [x] **5.4** Реализовать API `/api/scenarios` (`GET/POST`) и `/api/scenarios/[id]` (`PATCH/DELETE`) и подключить страницу `/scenarios` к PostgreSQL.
 
 ## Шаг 6. Серверный AI-клиент, оценка 0–100, Speech-to-Text и живой тренажёр
-- [ ] **6.1** Реализовать серверный AI-клиент (`src/lib/ai/client.ts`) с поддержкой бесплатных провайдеров (`Groq`, `Google Gemini`, `OpenRouter`, `OpenAI`), строгой Zod-валидацией (`schemas.ts`) и промптами (`prompts.ts`) для 12 методик продаж, 5 форматов собеседований и парсера вакансий.
-- [ ] **6.2** Реализовать API `/api/interviews/parse-vacancy` и движок тренировок (`src/lib/domain/training-engine.ts` + `/api/trainings`, `/api/trainings/[id]`, `respond`, `hint`, `next`, `complete`) с сохранением контекста в БД и серверной логикой режима экзамена (таймер, `403` на подсказки, отложенный показ оценок).
-- [ ] **6.3** Реализовать серверный fallback распознавания речи `POST /api/speech/transcribe` через Groq Whisper (`whisper-large-v3-turbo`) и связать его с UI диктовки в комнате тренировки.
-- [ ] **6.4** Переключить страницы `/sales`, `/interviews` и `/training/[id]` с локального состояния на реальные API-вызовы без каких-либо заглушек.
+- [x] **6.1** Реализовать серверный AI-клиент (`src/lib/ai/client.ts`) с поддержкой бесплатных провайдеров (`Groq`, `Google Gemini`, `OpenRouter`, `OpenAI`), строгой Zod-валидацией (`schemas.ts`) и промптами (`prompts.ts`) для 12 методик продаж, 5 форматов собеседований и парсера вакансий.
+- [x] **6.2** Реализовать API `/api/interviews/parse-vacancy` и движок тренировок (`src/lib/domain/training-engine.ts` + `/api/trainings`, `/api/trainings/[id]`, `respond`, `hint`, `next`, `complete`) с сохранением контекста в БД и серверной логикой режима экзамена (таймер, `403` на подсказки, отложенный показ оценок).
+- [x] **6.3** Реализовать серверный fallback распознавания речи `POST /api/speech/transcribe` через Groq Whisper (`whisper-large-v3-turbo`) и связать его с UI диктовки в комнате тренировки.
+- [x] **6.4** Переключить страницы `/sales`, `/interviews` и `/training/[id]` с локального состояния на реальные API-вызовы без каких-либо заглушек.
 
 ## Шаг 7. Адаптивная сложность, работа над ошибками, AI-план и дашборд
 - [ ] **7.1** Реализовать алгоритм адаптивной сложности (`src/lib/domain/adaptive.ts`, обновление `skill_profiles` по скользящему окну оценок) и интегрировать его в запуск и завершение тренировок.

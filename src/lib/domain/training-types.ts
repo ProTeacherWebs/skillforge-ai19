@@ -139,6 +139,13 @@ export interface TrainingSessionConfig {
   customTopic?: string;
 }
 
+export interface TrainingSessionSummary {
+  verdict: string;
+  strengths: string[];
+  weaknesses: string[];
+  nextSteps: string[];
+}
+
 export interface TrainingSessionData {
   id: string;
   topic: string;
@@ -150,6 +157,7 @@ export interface TrainingSessionData {
   messages: TrainingMessage[];
   evaluations: AnswerEvaluation[];
   averageScore: number | null;
+  summary?: TrainingSessionSummary | null;
   startedAt: string;
   completedAt: string | null;
 }

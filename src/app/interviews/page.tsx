@@ -18,10 +18,6 @@ import {
   INTERVIEW_FORMATS,
   SAMPLE_VACANCY_TEXT,
 } from "@/lib/domain/interviews";
-import {
-  analyzeVacancyLocally,
-  createPreviewSession,
-} from "@/lib/client/training-preview-store";
 import type {
   DifficultyLevel,
   InterviewFormat,
@@ -64,6 +60,8 @@ export default function InterviewsPage() {
   const [examTimeLimitSec, setExamTimeLimitSec] = React.useState(
     String(profile.examTimeLimitSec || 180)
   );
+  const [startingParams, setStartingParams] = React.useState(false);
+  const [paramsError, setParamsError] = React.useState<string | null>(null);
 
   // Mode 2: By vacancy
   const [vacancyText, setVacancyText] = React.useState("");
@@ -72,6 +70,8 @@ export default function InterviewsPage() {
   const [vacancyFormat, setVacancyFormat] =
     React.useState<InterviewFormat>("real_interview");
   const [vacancyExamMode, setVacancyExamMode] = React.useState(false);
+  const [analyzingVacancy, setAnalyzingVacancy] = React.useState(false);
+  const [startingVacancy, setStartingVacancy] = React.useState(false);
   const [vacancyError, setVacancyError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
@@ -79,58 +79,125 @@ export default function InterviewsPage() {
     setSpecMode("preset");
   }, [currentDomain]);
 
-  const handleAnalyzeVacancy = () => {
+  const parseVacancyViaApi = async (text: string): Promise<VacancyAnalysis | null> => {
+    const res = await fetch("/api/interviews/parse-vacancy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ vacancyText: text }),
+    });
+    const data = (await res.json()) as {
+      analysis?: VacancyAnalysis;
+      error?: string;
+    };
+    if (!res.ok || !data.analysis) {
+      setVacancyError(data.error ?? "Не удалось проанализировать вакансию.");
+      return null;
+    }
+    return data.analysis;
+  };
+
+  const handleAnalyzeVacancy = async () => {
     setVacancyError(null);
-    if (vacancyText.trim().length < 40) {
+    if (vacancyText.trim().length < 30) {
       setVacancyError(
-        "Вставьте текст вакансии минимум на 40 символов (или нажмите «Вставить пример вакансии»)."
+        "Вставьте текст вакансии минимум на 30 символов (или нажмите «Вставить пример вакансии»)."
       );
       return;
     }
-    const analysis = analyzeVacancyLocally(vacancyText);
-    setVacancyAnalysis(analysis);
+    setAnalyzingVacancy(true);
+    try {
+      const analysis = await parseVacancyViaApi(vacancyText.trim());
+      if (analysis) setVacancyAnalysis(analysis);
+    } catch {
+      setVacancyError("Ошибка сети при анализе вакансии.");
+    } finally {
+      setAnalyzingVacancy(false);
+    }
   };
 
-  const handleStartByParams = (e: React.FormEvent) => {
+  const handleStartByParams = async (e: React.FormEvent) => {
     e.preventDefault();
+    setParamsError(null);
+    setStartingParams(true);
+
     const resolvedSpec =
       specMode === "custom" && customSpec.trim()
         ? customSpec.trim()
         : specialization;
 
-    const session = createPreviewSession({
-      track: "interview",
-      format,
-      difficulty,
-      isExamMode,
-      examTimeLimitSec: Number(examTimeLimitSec) || 180,
-      interviewDomain: currentDomain.title,
-      interviewSpecialization: resolvedSpec,
-    });
-    router.push(`/training/${session.id}`);
+    try {
+      const res = await fetch("/api/trainings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "interview",
+          format,
+          difficulty,
+          isExamMode,
+          examTimeLimitSec: Number(examTimeLimitSec) || 180,
+          interviewDomain: currentDomain.title,
+          interviewSpecialization: resolvedSpec,
+        }),
+      });
+      const data = (await res.json()) as {
+        session?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !data.session) {
+        setParamsError(data.error ?? "Не удалось запустить собеседование.");
+        return;
+      }
+      router.push(`/training/${data.session.id}`);
+    } catch {
+      setParamsError("Ошибка сети при старте собеседования.");
+    } finally {
+      setStartingParams(false);
+    }
   };
 
-  const handleStartByVacancy = () => {
+  const handleStartByVacancy = async () => {
     setVacancyError(null);
-    if (vacancyText.trim().length < 40) {
-      setVacancyError("Сначала вставьте описание вакансии и выполните анализ.");
+    if (vacancyText.trim().length < 30) {
+      setVacancyError("Сначала вставьте описание вакансии (минимум 30 символов).");
       return;
     }
-    const analysis = vacancyAnalysis ?? analyzeVacancyLocally(vacancyText);
-    setVacancyAnalysis(analysis);
 
-    const session = createPreviewSession({
-      track: "interview",
-      format: vacancyFormat,
-      difficulty: analysis.grade,
-      isExamMode: vacancyExamMode,
-      examTimeLimitSec: Number(examTimeLimitSec) || 180,
-      interviewDomain: analysis.role,
-      interviewSpecialization: analysis.mustHaveSkills.slice(0, 3).join(", "),
-      vacancyText: vacancyText.trim(),
-      vacancyAnalysis: analysis,
-    });
-    router.push(`/training/${session.id}`);
+    setStartingVacancy(true);
+    try {
+      const analysis =
+        vacancyAnalysis ?? (await parseVacancyViaApi(vacancyText.trim()));
+      if (!analysis) return;
+      setVacancyAnalysis(analysis);
+
+      const res = await fetch("/api/trainings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "interview",
+          format: vacancyFormat,
+          difficulty: analysis.grade,
+          isExamMode: vacancyExamMode,
+          examTimeLimitSec: Number(examTimeLimitSec) || 180,
+          interviewDomain: analysis.role,
+          interviewSpecialization: analysis.mustHaveSkills.slice(0, 3).join(", "),
+          vacancyText: vacancyText.trim(),
+          vacancyAnalysis: analysis,
+        }),
+      });
+      const data = (await res.json()) as {
+        session?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !data.session) {
+        setVacancyError(data.error ?? "Не удалось запустить интервью по вакансии.");
+        return;
+      }
+      router.push(`/training/${data.session.id}`);
+    } catch {
+      setVacancyError("Ошибка сети при запуске интервью по вакансии.");
+    } finally {
+      setStartingVacancy(false);
+    }
   };
 
   return (
@@ -324,10 +391,23 @@ export default function InterviewsPage() {
                     </span>
                   </label>
 
-                  <Button type="submit" size="lg" className="w-full">
+                  {paramsError ? (
+                    <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                      {paramsError}
+                    </div>
+                  ) : null}
+
+                  <Button
+                    type="submit"
+                    size="lg"
+                    isLoading={startingParams}
+                    className="w-full"
+                  >
                     <Play className="h-4 w-4" />
-                    <span>Начать собеседование</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <span>
+                      {startingParams ? "Генерация интервью AI…" : "Начать собеседование"}
+                    </span>
+                    {!startingParams ? <ArrowRight className="h-4 w-4" /> : null}
                   </Button>
                 </CardContent>
               </Card>
@@ -407,11 +487,18 @@ export default function InterviewsPage() {
                 </div>
 
                 <div className="flex flex-wrap gap-3 pt-1">
-                  <Button variant="secondary" onClick={handleAnalyzeVacancy}>
+                  <Button
+                    variant="secondary"
+                    isLoading={analyzingVacancy}
+                    onClick={() => void handleAnalyzeVacancy()}
+                  >
                     <Sparkles className="h-4 w-4" />
                     <span>Проанализировать требования</span>
                   </Button>
-                  <Button onClick={handleStartByVacancy}>
+                  <Button
+                    isLoading={startingVacancy}
+                    onClick={() => void handleStartByVacancy()}
+                  >
                     <Play className="h-4 w-4" />
                     <span>Запустить индивидуальное интервью</span>
                   </Button>
@@ -423,8 +510,8 @@ export default function InterviewsPage() {
               <CardHeader>
                 <CardTitle>Разбор требований вакансии</CardTitle>
                 <CardDescription>
-                  В Фазе 1 выполняется быстрый структурный превью-разбор; в Фазе 2 (Шаг 6)
-                  подключится глубокий LLM-анализ.
+                  Серверный AI-парсер выделяет грейд, обязательные навыки и план из 5
+                  этапов интервью.
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -470,7 +557,7 @@ export default function InterviewsPage() {
 
                     <div>
                       <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-tertiary">
-                        План собеседования (5 шагов)
+                        План собеседования
                       </div>
                       <ol className="list-decimal list-inside flex flex-col gap-1.5 text-xs text-ink-secondary">
                         {vacancyAnalysis.interviewPlan.map((step) => (

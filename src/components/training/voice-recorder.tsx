@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Mic, MicOff, Square } from "lucide-react";
+import { AudioLines, Loader2, Mic, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BrowserSpeechRecognitionAlternative {
@@ -57,27 +57,35 @@ export function VoiceRecorder({
   disabled = false,
   className,
 }: VoiceRecorderProps) {
-  const [supported, setSupported] = React.useState(true);
-  const [recording, setRecording] = React.useState(false);
+  const [speechSupported, setSpeechSupported] = React.useState(false);
+  const [recordingMode, setRecordingMode] = React.useState<
+    null | "webspeech" | "whisper"
+  >(null);
+  const [transcribing, setTranscribing] = React.useState(false);
   const [interimText, setInterimText] = React.useState("");
   const [elapsedSec, setElapsedSec] = React.useState(0);
   const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
 
   const recognitionRef = React.useRef<BrowserSpeechRecognition | null>(null);
+  const mediaRecorderRef = React.useRef<MediaRecorder | null>(null);
+  const chunksRef = React.useRef<Blob[]>([]);
+  const streamRef = React.useRef<MediaStream | null>(null);
   const onCommitRef = React.useRef(onTranscriptCommit);
   onCommitRef.current = onTranscriptCommit;
 
   React.useEffect(() => {
     const w = window as WindowWithSpeech;
     const ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-    setSupported(Boolean(ctor));
+    setSpeechSupported(Boolean(ctor));
     return () => {
       recognitionRef.current?.abort();
+      mediaRecorderRef.current?.stop();
+      streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, []);
 
   React.useEffect(() => {
-    if (!recording) {
+    if (!recordingMode) {
       setElapsedSec(0);
       return;
     }
@@ -85,26 +93,23 @@ export function VoiceRecorder({
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [recording]);
+  }, [recordingMode]);
 
-  const stopRecording = React.useCallback(() => {
-    recognitionRef.current?.stop();
-    setRecording(false);
-    setInterimText("");
-  }, []);
+  const stopAll = React.useCallback(() => {
+    if (recordingMode === "webspeech") {
+      recognitionRef.current?.stop();
+      setRecordingMode(null);
+      setInterimText("");
+    } else if (recordingMode === "whisper") {
+      mediaRecorderRef.current?.stop();
+    }
+  }, [recordingMode]);
 
-  const startRecording = React.useCallback(() => {
+  const startWebSpeech = React.useCallback(() => {
     setErrorMsg(null);
     const w = window as WindowWithSpeech;
     const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-
-    if (!Ctor) {
-      setSupported(false);
-      setErrorMsg(
-        "Браузер не поддерживает Web Speech API. Используйте Chrome/Edge или введите текст вручную (серверный Whisper подключится на Шаге 6)."
-      );
-      return;
-    }
+    if (!Ctor) return;
 
     try {
       const recognition = new Ctor();
@@ -115,7 +120,6 @@ export function VoiceRecorder({
       recognition.onresult = (event) => {
         let finalChunk = "";
         let interimChunk = "";
-
         for (let i = event.resultIndex; i < event.results.length; i += 1) {
           const res = event.results[i];
           const text = res[0]?.transcript ?? "";
@@ -125,7 +129,6 @@ export function VoiceRecorder({
             interimChunk += text;
           }
         }
-
         if (finalChunk.trim()) {
           onCommitRef.current(finalChunk.trim());
         }
@@ -136,23 +139,83 @@ export function VoiceRecorder({
         if (event.error === "not-allowed") {
           setErrorMsg("Доступ к микрофону запрещён в настройках браузера.");
         } else if (event.error !== "aborted") {
-          setErrorMsg(`Ошибка распознавания речи: ${event.error}`);
+          setErrorMsg(`Ошибка Web Speech API: ${event.error}`);
         }
-        setRecording(false);
+        setRecordingMode(null);
         setInterimText("");
       };
 
       recognition.onend = () => {
-        setRecording(false);
+        setRecordingMode(null);
         setInterimText("");
       };
 
       recognitionRef.current = recognition;
       recognition.start();
-      setRecording(true);
+      setRecordingMode("webspeech");
     } catch {
-      setErrorMsg("Не удалось запустить микрофон. Проверьте разрешения браузера.");
-      setRecording(false);
+      setErrorMsg("Не удалось запустить Web Speech API.");
+      setRecordingMode(null);
+    }
+  }, []);
+
+  const startWhisperRecording = React.useCallback(async () => {
+    setErrorMsg(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setErrorMsg("Браузер не поддерживает запись с микрофона.");
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      chunksRef.current = [];
+
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) chunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        setRecordingMode(null);
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(chunksRef.current, {
+          type: recorder.mimeType || "audio/webm",
+        });
+        chunksRef.current = [];
+        if (blob.size === 0) return;
+
+        setTranscribing(true);
+        try {
+          const form = new FormData();
+          form.append("audio", blob, "answer.webm");
+          form.append("language", "ru");
+          const res = await fetch("/api/speech/transcribe", {
+            method: "POST",
+            body: form,
+          });
+          const data = (await res.json()) as { text?: string; error?: string };
+          if (!res.ok) {
+            setErrorMsg(data.error ?? "Не удалось распознать аудио на сервере.");
+            return;
+          }
+          if (data.text) {
+            onCommitRef.current(data.text);
+          } else {
+            setErrorMsg("Речь не обнаружена в записи.");
+          }
+        } catch {
+          setErrorMsg("Ошибка сети при отправке аудио на транскрибацию.");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecordingMode("whisper");
+    } catch {
+      setErrorMsg("Не удалось получить доступ к микрофону.");
+      setRecordingMode(null);
     }
   }, []);
 
@@ -162,40 +225,61 @@ export function VoiceRecorder({
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={recording ? stopRecording : startRecording}
-          className={cn(
-            "inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed",
-            recording
-              ? "border-danger bg-danger-soft text-danger"
-              : "border-border-default bg-surface text-ink-primary hover:bg-subtle"
-          )}
-        >
-          {recording ? (
-            <>
-              <Square className="h-3.5 w-3.5 fill-current" />
-              <span>Остановить запись</span>
-              <span className="font-mono">{mm}:{ss}</span>
-            </>
-          ) : supported ? (
-            <>
-              <Mic className="h-3.5 w-3.5 text-accent" />
-              <span>Голосовой ответ (ru-RU)</span>
-            </>
-          ) : (
-            <>
-              <MicOff className="h-3.5 w-3.5 text-ink-tertiary" />
-              <span>Голос недоступен</span>
-            </>
-          )}
-        </button>
+        {recordingMode ? (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={stopAll}
+            className="inline-flex h-9 items-center gap-2 rounded-lg border border-danger bg-danger-soft px-3 text-xs font-medium text-danger cursor-pointer"
+          >
+            <Square className="h-3.5 w-3.5 fill-current" />
+            <span>Остановить запись</span>
+            <span className="font-mono">
+              {mm}:{ss}
+            </span>
+          </button>
+        ) : (
+          <>
+            {speechSupported ? (
+              <button
+                type="button"
+                disabled={disabled || transcribing}
+                onClick={startWebSpeech}
+                className="inline-flex h-9 items-center gap-2 rounded-lg border border-border-default bg-surface px-3 text-xs font-medium text-ink-primary hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Mic className="h-3.5 w-3.5 text-accent" />
+                <span>Диктовка (ru-RU)</span>
+              </button>
+            ) : null}
 
-        {recording ? (
+            <button
+              type="button"
+              disabled={disabled || transcribing}
+              onClick={() => void startWhisperRecording()}
+              className="inline-flex h-9 items-center gap-2 rounded-lg border border-border-default bg-surface px-3 text-xs font-medium text-ink-primary hover:bg-subtle transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {transcribing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+              ) : (
+                <AudioLines className="h-3.5 w-3.5 text-interview" />
+              )}
+              <span>
+                {transcribing
+                  ? "Распознавание Whisper…"
+                  : "Запись аудио (Whisper STT)"}
+              </span>
+            </button>
+          </>
+        )}
+
+        {recordingMode ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-danger">
             <span className="h-2 w-2 rounded-full bg-danger animate-pulse" />
-            <span>Идёт распознавание речи…</span>
+            <span>
+              {recordingMode === "webspeech"
+                ? "Распознавание речи в реальном времени…"
+                : "Запись аудио для серверной транскрибации…"}
+            </span>
           </span>
         ) : null}
       </div>
@@ -207,9 +291,7 @@ export function VoiceRecorder({
         </div>
       ) : null}
 
-      {errorMsg ? (
-        <p className="text-xs text-danger">{errorMsg}</p>
-      ) : null}
+      {errorMsg ? <p className="text-xs text-danger">{errorMsg}</p> : null}
     </div>
   );
 }

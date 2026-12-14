@@ -15,7 +15,6 @@ import {
   INTERVIEW_DOMAINS,
   INTERVIEW_FORMATS,
 } from "@/lib/domain/interviews";
-import { createPreviewSession } from "@/lib/client/training-preview-store";
 import type {
   ClientPersona,
   DifficultyLevel,
@@ -82,6 +81,8 @@ export default function ScenariosPage() {
   const [format, setFormat] = React.useState<TrainingFormat>("objection_handling");
   const [promptContext, setPromptContext] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [runningId, setRunningId] = React.useState<string | null>(null);
+  const [runError, setRunError] = React.useState<string | null>(null);
 
   const loadScenarios = React.useCallback(async () => {
     setLoading(true);
@@ -204,26 +205,46 @@ export default function ScenariosPage() {
     }
   };
 
-  const handleRunScenario = (item: ScenarioApiItem) => {
-    const session = createPreviewSession({
-      track: item.track,
-      format: item.format,
-      difficulty: item.difficulty,
-      isExamMode: false,
-      examTimeLimitSec: 180,
-      methodology: item.methodology ?? undefined,
-      businessSphere: item.businessSphere ?? undefined,
-      clientPersona: item.clientPersona ?? undefined,
-      customProduct: item.productDescription
-        ? `${item.productDescription}${item.promptContext ? ` (${item.promptContext})` : ""}`
-        : item.promptContext,
-      customAudience: item.targetAudience ?? undefined,
-      interviewDomain: item.interviewDomain ?? undefined,
-      interviewSpecialization:
-        item.interviewSpecialization || item.title,
-      customTopic: item.promptContext,
-    });
-    router.push(`/training/${session.id}`);
+  const handleRunScenario = async (item: ScenarioApiItem) => {
+    setRunError(null);
+    setRunningId(item.id);
+    try {
+      const res = await fetch("/api/trainings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: item.track,
+          format: item.format,
+          difficulty: item.difficulty,
+          isExamMode: false,
+          examTimeLimitSec: 180,
+          methodology: item.methodology ?? undefined,
+          businessSphere: item.businessSphere ?? undefined,
+          clientPersona: item.clientPersona ?? undefined,
+          customProduct: item.productDescription
+            ? `${item.productDescription}${item.promptContext ? ` (${item.promptContext})` : ""}`
+            : item.promptContext,
+          customAudience: item.targetAudience ?? undefined,
+          interviewDomain: item.interviewDomain ?? undefined,
+          interviewSpecialization: item.interviewSpecialization || item.title,
+          customTopic: item.promptContext,
+          customScenarioId: item.isSystemTemplate ? undefined : item.id,
+        }),
+      });
+      const data = (await res.json()) as {
+        session?: { id: string };
+        error?: string;
+      };
+      if (!res.ok || !data.session) {
+        setRunError(data.error ?? "Не удалось запустить тренировку по сценарию.");
+        return;
+      }
+      router.push(`/training/${data.session.id}`);
+    } catch {
+      setRunError("Ошибка сети при запуске сценария.");
+    } finally {
+      setRunningId(null);
+    }
   };
 
   const visibleScenarios = scenarios.filter((s) =>
@@ -279,6 +300,12 @@ export default function ScenariosPage() {
           </Button>
         ))}
       </div>
+
+      {runError ? (
+        <div className="rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-xs text-danger">
+          {runError}
+        </div>
+      ) : null}
 
       {loading ? (
         <div className="rounded-xl border border-border-default bg-surface p-6 text-sm text-ink-secondary">
@@ -359,9 +386,18 @@ export default function ScenariosPage() {
                   </div>
                 )}
 
-                <Button onClick={() => handleRunScenario(item)} className="w-full">
+                <Button
+                  onClick={() => void handleRunScenario(item)}
+                  isLoading={runningId === item.id}
+                  disabled={runningId !== null && runningId !== item.id}
+                  className="w-full"
+                >
                   <Play className="h-4 w-4" />
-                  <span>Запустить тренировку</span>
+                  <span>
+                    {runningId === item.id
+                      ? "Генерация AI…"
+                      : "Запустить тренировку"}
+                  </span>
                 </Button>
               </CardContent>
             </Card>
