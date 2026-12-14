@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Edit3, Play, Plus, Trash2 } from "lucide-react";
 import {
@@ -15,12 +16,6 @@ import {
   INTERVIEW_FORMATS,
 } from "@/lib/domain/interviews";
 import { createPreviewSession } from "@/lib/client/training-preview-store";
-import {
-  deleteScenario,
-  listScenarios,
-  saveScenario,
-  type CustomScenarioItem,
-} from "@/lib/client/workspace-preview-store";
 import type {
   ClientPersona,
   DifficultyLevel,
@@ -42,9 +37,29 @@ import { Modal } from "@/components/ui/modal";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 
+interface ScenarioApiItem {
+  id: string;
+  track: Track;
+  title: string;
+  businessSphere?: string | null;
+  productDescription?: string | null;
+  targetAudience?: string | null;
+  methodology?: MethodologyCode | null;
+  clientPersona?: ClientPersona | null;
+  interviewDomain?: string | null;
+  interviewSpecialization?: string | null;
+  difficulty: DifficultyLevel;
+  format: TrainingFormat;
+  promptContext: string;
+  isSystemTemplate?: boolean;
+}
+
 export default function ScenariosPage() {
   const router = useRouter();
-  const [scenarios, setScenarios] = React.useState<CustomScenarioItem[]>([]);
+  const [scenarios, setScenarios] = React.useState<ScenarioApiItem[]>([]);
+  const [authenticated, setAuthenticated] = React.useState(false);
+  const [loading, setLoading] = React.useState(true);
+  const [saving, setSaving] = React.useState(false);
   const [filterTrack, setFilterTrack] = React.useState<"all" | Track>("all");
   const [modalOpen, setModalOpen] = React.useState(false);
   const [editingId, setEditingId] = React.useState<string | undefined>(undefined);
@@ -68,9 +83,26 @@ export default function ScenariosPage() {
   const [promptContext, setPromptContext] = React.useState("");
   const [formError, setFormError] = React.useState<string | null>(null);
 
-  React.useEffect(() => {
-    setScenarios(listScenarios());
+  const loadScenarios = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/scenarios", { cache: "no-store" });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          scenarios: ScenarioApiItem[];
+          authenticated: boolean;
+        };
+        setScenarios(data.scenarios);
+        setAuthenticated(data.authenticated);
+      }
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  React.useEffect(() => {
+    void loadScenarios();
+  }, [loadScenarios]);
 
   const openCreateModal = () => {
     setEditingId(undefined);
@@ -90,7 +122,7 @@ export default function ScenariosPage() {
     setModalOpen(true);
   };
 
-  const openEditModal = (item: CustomScenarioItem) => {
+  const openEditModal = (item: ScenarioApiItem) => {
     setEditingId(item.id);
     setTrack(item.track);
     setTitle(item.title);
@@ -113,8 +145,9 @@ export default function ScenariosPage() {
     setFormat(nextTrack === "sales" ? "objection_handling" : "real_interview");
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (title.trim().length < 3) {
       setFormError("Укажите название сценария (минимум 3 символа).");
       return;
@@ -124,42 +157,68 @@ export default function ScenariosPage() {
       return;
     }
 
-    const updated = saveScenario({
-      id: editingId,
+    const payload = {
       track,
       title: title.trim(),
-      businessSphere: track === "sales" ? businessSphere : undefined,
+      businessSphere: track === "sales" ? businessSphere : null,
       productDescription:
-        track === "sales" ? productDescription.trim() : undefined,
-      targetAudience: track === "sales" ? targetAudience.trim() : undefined,
-      methodology: track === "sales" ? methodology : undefined,
-      clientPersona: track === "sales" ? clientPersona : undefined,
-      interviewDomain: track === "interview" ? interviewDomain : undefined,
+        track === "sales" ? productDescription.trim() || null : null,
+      targetAudience: track === "sales" ? targetAudience.trim() || null : null,
+      methodology: track === "sales" ? methodology : null,
+      clientPersona: track === "sales" ? clientPersona : null,
+      interviewDomain: track === "interview" ? interviewDomain : null,
       interviewSpecialization:
-        track === "interview" ? interviewSpecialization.trim() : undefined,
+        track === "interview" ? interviewSpecialization.trim() || null : null,
       difficulty,
       format,
       promptContext: promptContext.trim(),
-    });
-    setScenarios(updated);
-    setModalOpen(false);
+    };
+
+    setSaving(true);
+    try {
+      const url = editingId ? `/api/scenarios/${editingId}` : "/api/scenarios";
+      const method = editingId ? "PATCH" : "POST";
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFormError(data.error ?? "Не удалось сохранить сценарий.");
+        return;
+      }
+      setModalOpen(false);
+      await loadScenarios();
+    } catch {
+      setFormError("Ошибка сети при сохранении сценария.");
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleRunScenario = (item: CustomScenarioItem) => {
+  const handleDelete = async (id: string) => {
+    const res = await fetch(`/api/scenarios/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setScenarios((prev) => prev.filter((s) => s.id !== id));
+    }
+  };
+
+  const handleRunScenario = (item: ScenarioApiItem) => {
     const session = createPreviewSession({
       track: item.track,
       format: item.format,
       difficulty: item.difficulty,
       isExamMode: false,
       examTimeLimitSec: 180,
-      methodology: item.methodology,
-      businessSphere: item.businessSphere,
-      clientPersona: item.clientPersona,
+      methodology: item.methodology ?? undefined,
+      businessSphere: item.businessSphere ?? undefined,
+      clientPersona: item.clientPersona ?? undefined,
       customProduct: item.productDescription
         ? `${item.productDescription}${item.promptContext ? ` (${item.promptContext})` : ""}`
         : item.promptContext,
-      customAudience: item.targetAudience,
-      interviewDomain: item.interviewDomain,
+      customAudience: item.targetAudience ?? undefined,
+      interviewDomain: item.interviewDomain ?? undefined,
       interviewSpecialization:
         item.interviewSpecialization || item.title,
       customTopic: item.promptContext,
@@ -180,15 +239,27 @@ export default function ScenariosPage() {
           </h2>
           <p className="text-sm text-ink-secondary">
             Создавайте сценарии со своим продуктом, услугой, целевой аудиторией и
-            сложными ситуациями для тренировок в 1 клик.
+            сложными ситуациями. Сохраняются в Neon PostgreSQL.
           </p>
         </div>
 
-        <Button onClick={openCreateModal}>
+        <Button onClick={openCreateModal} disabled={!authenticated}>
           <Plus className="h-4 w-4" />
           <span>Создать сценарий</span>
         </Button>
       </div>
+
+      {!loading && !authenticated ? (
+        <div className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Показаны системные шаблоны. Войдите в аккаунт, чтобы создавать и сохранять
+            собственные сценарии в облачной БД.
+          </span>
+          <Link href="/login" className="font-semibold text-accent hover:underline">
+            Войти в аккаунт →
+          </Link>
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap items-center gap-2">
         {(
@@ -209,83 +280,94 @@ export default function ScenariosPage() {
         ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {visibleScenarios.map((item) => (
-          <Card key={item.id} className="flex flex-col justify-between">
-            <CardHeader>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <Badge
-                    variant={item.track === "sales" ? "sales" : "interview"}
-                  >
-                    {item.track === "sales" ? "Продажи" : "Собеседование"}
-                  </Badge>
-                  {item.methodology ? (
-                    <Badge variant="outline">{item.methodology}</Badge>
-                  ) : null}
-                  <Badge variant="default" className="uppercase">
-                    {item.difficulty}
-                  </Badge>
-                </div>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEditModal(item)}
-                    aria-label="Редактировать"
-                    className="rounded-md p-1.5 text-ink-tertiary hover:bg-subtle hover:text-ink-primary cursor-pointer"
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScenarios(deleteScenario(item.id))}
-                    aria-label="Удалить"
-                    className="rounded-md p-1.5 text-ink-tertiary hover:bg-danger-soft hover:text-danger cursor-pointer"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <CardTitle className="mt-2">{item.title}</CardTitle>
-              <CardDescription>{item.promptContext}</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {item.track === "sales" ? (
-                <div className="rounded-lg border border-border-default bg-canvas p-3 text-xs text-ink-secondary flex flex-col gap-1">
-                  {item.businessSphere ? (
-                    <div>
-                      <span className="font-semibold text-ink-primary">Сфера: </span>
-                      {item.businessSphere}
-                    </div>
-                  ) : null}
-                  {item.productDescription ? (
-                    <div>
-                      <span className="font-semibold text-ink-primary">Продукт: </span>
-                      {item.productDescription}
-                    </div>
-                  ) : null}
-                  {item.targetAudience ? (
-                    <div>
-                      <span className="font-semibold text-ink-primary">ЦА: </span>
-                      {item.targetAudience}
+      {loading ? (
+        <div className="rounded-xl border border-border-default bg-surface p-6 text-sm text-ink-secondary">
+          Загрузка сценариев из базы данных…
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {visibleScenarios.map((item) => (
+            <Card key={item.id} className="flex flex-col justify-between">
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={item.track === "sales" ? "sales" : "interview"}
+                    >
+                      {item.track === "sales" ? "Продажи" : "Собеседование"}
+                    </Badge>
+                    {item.methodology ? (
+                      <Badge variant="outline">{item.methodology}</Badge>
+                    ) : null}
+                    <Badge variant="default" className="uppercase">
+                      {item.difficulty}
+                    </Badge>
+                    {item.isSystemTemplate ? (
+                      <Badge variant="outline">Шаблон</Badge>
+                    ) : null}
+                  </div>
+                  {!item.isSystemTemplate ? (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        aria-label="Редактировать"
+                        className="rounded-md p-1.5 text-ink-tertiary hover:bg-subtle hover:text-ink-primary cursor-pointer"
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDelete(item.id)}
+                        aria-label="Удалить"
+                        className="rounded-md p-1.5 text-ink-tertiary hover:bg-danger-soft hover:text-danger cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
                     </div>
                   ) : null}
                 </div>
-              ) : (
-                <div className="rounded-lg border border-border-default bg-canvas p-3 text-xs text-ink-secondary">
-                  <span className="font-semibold text-ink-primary">Специализация: </span>
-                  {item.interviewSpecialization || item.interviewDomain}
-                </div>
-              )}
+                <CardTitle className="mt-2">{item.title}</CardTitle>
+                <CardDescription>{item.promptContext}</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                {item.track === "sales" ? (
+                  <div className="rounded-lg border border-border-default bg-canvas p-3 text-xs text-ink-secondary flex flex-col gap-1">
+                    {item.businessSphere ? (
+                      <div>
+                        <span className="font-semibold text-ink-primary">Сфера: </span>
+                        {item.businessSphere}
+                      </div>
+                    ) : null}
+                    {item.productDescription ? (
+                      <div>
+                        <span className="font-semibold text-ink-primary">Продукт: </span>
+                        {item.productDescription}
+                      </div>
+                    ) : null}
+                    {item.targetAudience ? (
+                      <div>
+                        <span className="font-semibold text-ink-primary">ЦА: </span>
+                        {item.targetAudience}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="rounded-lg border border-border-default bg-canvas p-3 text-xs text-ink-secondary">
+                    <span className="font-semibold text-ink-primary">Специализация: </span>
+                    {item.interviewSpecialization || item.interviewDomain}
+                  </div>
+                )}
 
-              <Button onClick={() => handleRunScenario(item)} className="w-full">
-                <Play className="h-4 w-4" />
-                <span>Запустить тренировку</span>
-              </Button>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+                <Button onClick={() => handleRunScenario(item)} className="w-full">
+                  <Play className="h-4 w-4" />
+                  <span>Запустить тренировку</span>
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
 
       {/* Create / Edit Modal */}
       <Modal
@@ -426,7 +508,9 @@ export default function ScenariosPage() {
             <Button variant="outline" onClick={() => setModalOpen(false)}>
               Отмена
             </Button>
-            <Button type="submit">Сохранить сценарий</Button>
+            <Button type="submit" isLoading={saving}>
+              Сохранить сценарий
+            </Button>
           </div>
         </form>
       </Modal>

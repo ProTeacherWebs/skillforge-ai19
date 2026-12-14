@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, User } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, ShieldCheck, User } from "lucide-react";
 import { BrandMark } from "@/components/layout/app-shell";
 import { useProfile } from "@/components/providers/profile-store";
 import { Badge } from "@/components/ui/badge";
@@ -15,10 +15,11 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { loginMock } = useProfile();
+  const { login, register } = useProfile();
 
   const [tab, setTab] = React.useState<"login" | "register">("login");
   const [showPassword, setShowPassword] = React.useState(false);
+  const [submitting, setSubmitting] = React.useState(false);
 
   // Login form
   const [loginEmail, setLoginEmail] = React.useState("");
@@ -36,7 +37,7 @@ export default function LoginPage() {
   const validateEmail = (email: string) =>
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoginError(null);
 
@@ -49,11 +50,19 @@ export default function LoginPage() {
       return;
     }
 
-    loginMock({ email: loginEmail });
+    setSubmitting(true);
+    const res = await login({ email: loginEmail, password: loginPassword });
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setLoginError(res.error ?? "Неверный email или пароль.");
+      return;
+    }
+
     router.push("/profile");
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegError(null);
 
@@ -74,11 +83,20 @@ export default function LoginPage() {
       return;
     }
 
-    loginMock({
+    setSubmitting(true);
+    const res = await register({
       name: regName,
       email: regEmail,
+      password: regPassword,
       targetRole: regRole,
     });
+    setSubmitting(false);
+
+    if (!res.ok) {
+      setRegError(res.error ?? "Не удалось зарегистрироваться.");
+      return;
+    }
+
     router.push("/profile");
   };
 
@@ -108,7 +126,8 @@ export default function LoginPage() {
           </h1>
           <p className="text-sm text-ink-secondary leading-relaxed">
             Аккаунт сохраняет историю тренировок, персональный план обучения, очередь
-            работы над ошибками, собственные сценарии и синхронизируется с Telegram-ботом.
+            работы над ошибками, собственные сценарии и синхронизируется с Telegram-ботом
+            через Neon PostgreSQL.
           </p>
 
           <ul className="flex flex-col gap-3 pt-2">
@@ -134,7 +153,7 @@ export default function LoginPage() {
             <CardHeader>
               <CardTitle>Доступ к платформе</CardTitle>
               <CardDescription>
-                Войдите или создайте профиль. Серверная БД и JWT подключатся на Шаге 5.
+                Данные защищены bcrypt-хешированием и HttpOnly JWT-сессией.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -149,17 +168,15 @@ export default function LoginPage() {
 
                 <TabsContent value="login">
                   <form onSubmit={handleLogin} className="flex flex-col gap-4">
-                    <div className="relative">
-                      <Input
-                        label="Email"
-                        type="email"
-                        placeholder="you@company.com"
-                        value={loginEmail}
-                        onChange={(e) => setLoginEmail(e.target.value)}
-                        autoComplete="email"
-                        required
-                      />
-                    </div>
+                    <Input
+                      label="Email"
+                      type="email"
+                      placeholder="you@company.com"
+                      value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)}
+                      autoComplete="email"
+                      required
+                    />
 
                     <div className="flex flex-col gap-1.5">
                       <label className="text-sm font-medium text-ink-primary">
@@ -196,7 +213,12 @@ export default function LoginPage() {
                       </div>
                     ) : null}
 
-                    <Button type="submit" size="lg" className="w-full mt-1">
+                    <Button
+                      type="submit"
+                      size="lg"
+                      isLoading={submitting}
+                      className="w-full mt-1"
+                    >
                       <Lock className="h-4 w-4" />
                       <span>Войти в аккаунт</span>
                     </Button>
@@ -255,7 +277,12 @@ export default function LoginPage() {
                       </div>
                     ) : null}
 
-                    <Button type="submit" size="lg" className="w-full mt-1">
+                    <Button
+                      type="submit"
+                      size="lg"
+                      isLoading={submitting}
+                      className="w-full mt-1"
+                    >
                       <User className="h-4 w-4" />
                       <span>Создать профиль</span>
                     </Button>
@@ -265,8 +292,8 @@ export default function LoginPage() {
 
               <div className="mt-5 flex items-center justify-between border-t border-border-default pt-4 text-xs text-ink-tertiary">
                 <span className="inline-flex items-center gap-1.5">
-                  <Mail className="h-3.5 w-3.5" />
-                  Данные формы валидируются локально
+                  <ShieldCheck className="h-3.5 w-3.5 text-success" />
+                  Подключено к Neon PostgreSQL
                 </span>
                 <Link href="/sales" className="text-accent hover:underline">
                   Тренироваться без входа →

@@ -32,8 +32,13 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 
 export default function ProfilePage() {
-  const { profile, hydrated, updateProfile, logout, generateTelegramCode } =
-    useProfile();
+  const {
+    profile,
+    hydrated,
+    saveProfile,
+    logout,
+    generateTelegramCode,
+  } = useProfile();
   const { theme, setTheme } = useTheme();
 
   const [name, setName] = React.useState(profile.name);
@@ -52,7 +57,11 @@ export default function ProfilePage() {
   const [examTimeLimitSec, setExamTimeLimitSec] = React.useState(
     String(profile.examTimeLimitSec)
   );
-  const [savedNotice, setSavedNotice] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+  const [savedNotice, setSavedNotice] = React.useState<string | null>(null);
+  const [saveError, setSaveError] = React.useState<string | null>(null);
+  const [tgError, setTgError] = React.useState<string | null>(null);
+  const [generatingCode, setGeneratingCode] = React.useState(false);
   const [copiedCode, setCopiedCode] = React.useState(false);
 
   React.useEffect(() => {
@@ -67,26 +76,49 @@ export default function ProfilePage() {
     setExamTimeLimitSec(String(profile.examTimeLimitSec));
   }, [hydrated, profile]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile({
+    setSaveError(null);
+    setSavedNotice(null);
+    setSaving(true);
+
+    const res = await saveProfile({
       name: name.trim() || "Пользователь SkillForge",
-      email: email.trim(),
       targetRole: targetRole.trim(),
       specialization: specialization.trim(),
       defaultDifficulty,
       adaptiveEnabled,
       preferredInputMode,
       examTimeLimitSec: Number(examTimeLimitSec) || 180,
+      preferredTheme:
+        (theme as "system" | "light" | "dark" | undefined) ?? "system",
     });
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 3000);
+
+    setSaving(false);
+
+    if (!res.ok) {
+      setSaveError(res.error ?? "Не удалось сохранить профиль.");
+      return;
+    }
+
+    setSavedNotice("Настройки сохранены в PostgreSQL");
+    window.setTimeout(() => setSavedNotice(null), 3000);
+  };
+
+  const handleGenerateCode = async () => {
+    setTgError(null);
+    setGeneratingCode(true);
+    const res = await generateTelegramCode();
+    setGeneratingCode(false);
+    if (res.error) {
+      setTgError(res.error);
+    }
   };
 
   const handleCopyCode = async () => {
-    const code = profile.telegramCode ?? generateTelegramCode();
+    if (!profile.telegramCode) return;
     try {
-      await navigator.clipboard.writeText(code);
+      await navigator.clipboard.writeText(profile.telegramCode);
       setCopiedCode(true);
       window.setTimeout(() => setCopiedCode(false), 2000);
     } catch {
@@ -108,7 +140,7 @@ export default function ProfilePage() {
 
         <div className="flex items-center gap-2">
           {profile.isAuthenticated ? (
-            <Button variant="outline" size="sm" onClick={logout}>
+            <Button variant="outline" size="sm" onClick={() => void logout()}>
               <LogOut className="h-4 w-4" />
               <span>Выйти</span>
             </Button>
@@ -124,8 +156,19 @@ export default function ProfilePage() {
         </div>
       </div>
 
+      {hydrated && !profile.isAuthenticated ? (
+        <div className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-2">
+          <span>
+            Вы в гостевом режиме. Войдите или зарегистрируйтесь, чтобы сохранять профиль,
+            сценарии и историю в облачной БД Neon PostgreSQL.
+          </span>
+          <Link href="/login" className="font-semibold text-accent hover:underline">
+            Перейти ко входу →
+          </Link>
+        </div>
+      ) : null}
+
       <form onSubmit={handleSave} className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left column: Identity & Training preferences */}
         <div className="flex flex-col gap-6 lg:col-span-7">
           <Card>
             <CardHeader>
@@ -153,8 +196,8 @@ export default function ProfilePage() {
                 label="Email"
                 type="email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
+                disabled
+                placeholder="Авторизуйтесь для привязки email"
               />
               <Input
                 label="Целевая должность"
@@ -251,18 +294,24 @@ export default function ProfilePage() {
                 </span>
               </label>
 
+              {saveError ? (
+                <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                  {saveError}
+                </div>
+              ) : null}
+
               <div className="flex items-center justify-between gap-3 pt-2">
                 {savedNotice ? (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success">
                     <ShieldCheck className="h-4 w-4" />
-                    Настройки профиля сохранены
+                    {savedNotice}
                   </span>
                 ) : (
                   <span className="text-xs text-ink-tertiary">
-                    Локальное сохранение активно; синхронизация с PostgreSQL добавится на Шаге 5.
+                    Профиль синхронизируется с Neon PostgreSQL
                   </span>
                 )}
-                <Button type="submit">
+                <Button type="submit" isLoading={saving}>
                   <Save className="h-4 w-4" />
                   <span>Сохранить настройки</span>
                 </Button>
@@ -281,7 +330,11 @@ export default function ProfilePage() {
                   <span>Привязка Telegram-бота</span>
                 </CardTitle>
                 <Badge variant={profile.telegramLinked ? "success" : "warning"}>
-                  {profile.telegramLinked ? "Подключён" : "Не привязан"}
+                  {profile.telegramLinked
+                    ? profile.telegramUsername
+                      ? `@${profile.telegramUsername}`
+                      : "Подключён"
+                    : "Не привязан"}
                 </Badge>
               </div>
               <CardDescription>
@@ -292,36 +345,37 @@ export default function ProfilePage() {
             <CardContent className="flex flex-col gap-4">
               <div className="rounded-lg border border-border-default bg-canvas p-4">
                 <div className="text-xs font-medium text-ink-secondary">
-                  Одноразовый код привязки
+                  Одноразовый код привязки (действует 15 минут)
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <code className="font-mono text-lg font-bold tracking-wider text-ink-primary">
                     {profile.telegramCode ?? "Не сгенерирован"}
                   </code>
-                  <div className="flex items-center gap-1.5">
-                    {profile.telegramCode ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleCopyCode}
-                      >
-                        {copiedCode ? (
-                          <Check className="h-3.5 w-3.5 text-success" />
-                        ) : (
-                          <Copy className="h-3.5 w-3.5" />
-                        )}
-                        <span>{copiedCode ? "Скопировано" : "Копировать"}</span>
-                      </Button>
-                    ) : null}
-                  </div>
+                  {profile.telegramCode ? (
+                    <Button variant="outline" size="sm" onClick={handleCopyCode}>
+                      {copiedCode ? (
+                        <Check className="h-3.5 w-3.5 text-success" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      <span>{copiedCode ? "Скопировано" : "Копировать"}</span>
+                    </Button>
+                  ) : null}
                 </div>
               </div>
+
+              {tgError ? (
+                <div className="rounded-lg border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
+                  {tgError}
+                </div>
+              ) : null}
 
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
                   className="flex-1"
-                  onClick={() => generateTelegramCode()}
+                  isLoading={generatingCode}
+                  onClick={() => void handleGenerateCode()}
                 >
                   Сгенерировать код
                 </Button>
@@ -336,7 +390,7 @@ export default function ProfilePage() {
               <ol className="list-decimal list-inside flex flex-col gap-1.5 text-xs text-ink-secondary pt-1">
                 <li>Откройте встроенного Telegram-бота SkillForge AI.</li>
                 <li>Нажмите кнопку «Привязать веб-профиль» в главном меню.</li>
-                <li>Отправьте или подтвердите сгенерированный код — история объединится.</li>
+                <li>Отправьте сгенерированный код — история объединится.</li>
               </ol>
             </CardContent>
           </Card>

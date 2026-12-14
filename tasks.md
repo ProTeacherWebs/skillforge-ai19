@@ -37,10 +37,10 @@
 ## Фаза 2. База данных, API-ключи, AI-движок и Telegram-бот
 
 ## Шаг 5. База данных PostgreSQL, переменные окружения и авторизация
-- [ ] **5.1** Создать `.env.example` и серверный модуль валидации переменных окружения `src/lib/env.ts` (строго серверное хранение ключей без утечки на клиент).
-- [ ] **5.2** Настроить `@neondatabase/serverless` + Drizzle ORM (`drizzle.config.ts`, `src/lib/db/index.ts`), описать полную схему всех таблиц в `src/lib/db/schema.ts` и подготовить команды миграции/пуша в БД.
-- [ ] **5.3** Реализовать серверную аутентификацию (`/api/auth/register`, `login`, `logout`, `me`) на `bcryptjs` + `jose` (`HttpOnly` cookie) и подключить страницы `/login` и `/profile` к реальным эндпоинтам.
-- [ ] **5.4** Реализовать API `/api/scenarios` (`GET/POST`) и `/api/scenarios/[id]` (`PATCH/DELETE`) и подключить страницу `/scenarios` к PostgreSQL.
+- [x] **5.1** Создать `.env.example` и серверный модуль валидации переменных окружения `src/lib/env.ts` (строго серверное хранение ключей без утечки на клиент).
+- [x] **5.2** Настроить `@neondatabase/serverless` + Drizzle ORM (`drizzle.config.ts`, `src/lib/db/index.ts`), описать полную схему всех таблиц в `src/lib/db/schema.ts` и подготовить команды миграции/пуша в БД.
+- [x] **5.3** Реализовать серверную аутентификацию (`/api/auth/register`, `login`, `logout`, `me`) на `bcryptjs` + `jose` (`HttpOnly` cookie) и подключить страницы `/login` и `/profile` к реальным эндпоинтам.
+- [x] **5.4** Реализовать API `/api/scenarios` (`GET/POST`) и `/api/scenarios/[id]` (`PATCH/DELETE`) и подключить страницу `/scenarios` к PostgreSQL.
 
 ## Шаг 6. Серверный AI-клиент, оценка 0–100, Speech-to-Text и живой тренажёр
 - [ ] **6.1** Реализовать серверный AI-клиент (`src/lib/ai/client.ts`) с поддержкой бесплатных провайдеров (`Groq`, `Google Gemini`, `OpenRouter`, `OpenAI`), строгой Zod-валидацией (`schemas.ts`) и промптами (`prompts.ts`) для 12 методик продаж, 5 форматов собеседований и парсера вакансий.
