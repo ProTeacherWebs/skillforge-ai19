@@ -1,0 +1,92 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F7F6F2;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EFECE6;
+  --border-default: #E2DDD5;
+  --border-strong: #CBC4B8;
+  --text-primary: #161614;
+  --text-secondary: #57534E;
+  --text-tertiary: #8A837A;
+  --accent-primary: #1D4ED8;
+  --accent-primary-hover: #1E40AF;
+  --accent-primary-soft: #EFF4FF;
+  --accent-sales: #B45309;
+  --accent-sales-soft: #FEF3C7;
+  --accent-interview: #0F766E;
+  --accent-interview-soft: #CCFBF1;
+  --status-success: #15803D;
+  --status-success-soft: #DCFCE7;
+  --status-warning: #B45309;
+  --status-warning-soft: #FEF3C7;
+  --status-danger: #B91C1C;
+  --status-danger-soft: #FEE2E2;
+}
+
+.dark {
+  --bg-canvas: #101113;
+  --bg-surface: #17191C;
+  --bg-subtle: #202328;
+  --border-default: #2A2E35;
+  --border-strong: #3B414B;
+  --text-primary: #F3F2EE;
+  --text-secondary: #A6A39B;
+  --text-tertiary: #737068;
+  --accent-primary: #4F83FF;
+  --accent-primary-hover: #6B97FF;
+  --accent-primary-soft: rgba(79, 131, 255, 0.14);
+  --accent-sales: #F59E0B;
+  --accent-sales-soft: rgba(245, 158, 11, 0.14);
+  --accent-interview: #2DD4BF;
+  --accent-interview-soft: rgba(45, 212, 191, 0.14);
+  --status-success: #4ADE80;
+  --status-success-soft: rgba(74, 222, 128, 0.14);
+  --status-warning: #FBBF24;
+  --status-warning-soft: rgba(251, 191, 36, 0.14);
+  --status-danger: #F87171;
+  --status-danger-soft: rgba(248, 113, 113, 0.14);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-subtle: var(--bg-subtle);
+  --color-border-default: var(--border-default);
+  --color-border-strong: var(--border-strong);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-tertiary: var(--text-tertiary);
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-primary-hover);
+  --color-accent-soft: var(--accent-primary-soft);
+  --color-sales: var(--accent-sales);
+  --color-sales-soft: var(--accent-sales-soft);
+  --color-interview: var(--accent-interview);
+  --color-interview-soft: var(--accent-interview-soft);
+  --color-success: var(--status-success);
+  --color-success-soft: var(--status-success-soft);
+  --color-warning: var(--status-warning);
+  --color-warning-soft: var(--status-warning-soft);
+  --color-danger: var(--status-danger);
+  --color-danger-soft: var(--status-danger-soft);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    border-color: var(--border-default);
+  }
+}
