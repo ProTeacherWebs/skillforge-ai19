@@ -42,7 +42,7 @@ export function getAiConfig() {
     groqApiKey: process.env.GROQ_API_KEY?.trim() || "",
     groqModel: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
     geminiApiKey: process.env.GEMINI_API_KEY?.trim() || "",
-    geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash",
+    geminiModel: process.env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen",
     openrouterApiKey: process.env.OPENROUTER_API_KEY?.trim() || "",
     openrouterModel:
       process.env.OPENROUTER_MODEL?.trim() ||

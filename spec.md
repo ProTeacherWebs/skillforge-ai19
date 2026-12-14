@@ -9,7 +9,7 @@
 | База данных | **PostgreSQL (Neon Serverless)** + `@neondatabase/serverless` | Бесплатный облачный Postgres для Vercel (HTTP/WebSocket драйвер без исчерпания пула соединений) и совместимость с локальным Postgres. |
 | ORM и миграции | **Drizzle ORM** (`drizzle-orm`, `drizzle-kit`) | Строгая типизация схемы на TypeScript, минимальный cold-start в serverless, лёгкие миграции. |
 | Аутентификация | `bcryptjs` + `jose` (JWT в `HttpOnly` cookie) | Автономная бесплатная авторизация без привязки к платным Auth-сервисам. |
-| AI-движок | **Универсальный LLM-клиент** (`Groq` / `Google Gemini` / `OpenRouter` / `OpenAI`) + `zod` | Бесплатные API-тарифы (Groq `llama-3.3-70b-versatile`, Gemini `2.5-flash`) с fallback между провайдерами и строгой JSON-валидацией через Zod. |
+| AI-движок | **Универсальный LLM-клиент** (`Groq` / `Google Gemini` / `OpenRouter` / `OpenAI`) + `zod` | Бесплатные API-тарифы (Groq `llama-3.3-70b-versatile`, Gemini `4-hydrogen` с fallback на 3.x) с fallback между провайдерами и строгой JSON-валидацией через Zod. |
 | Распознавание речи | **Web Speech API** (клиент) + **Groq Whisper** (`whisper-large-v3-turbo`) через `/api/speech/transcribe` | Мгновенный ввод в поддерживаемых браузерах + надёжный серверный fallback для аудиофайлов и голосовых сообщений Telegram. |
 | Telegram-бот | **grammY** (`grammy`) | Нативная поддержка serverless webhook (`webhookCallback` для Next.js Route Handler на Vercel) и long-polling для локального запуска. |
 | Тестирование | **Vitest** | Быстрые unit/integration тесты доменной логики, валидаторов AI и алгоритмов адаптивности. |
@@ -404,7 +404,7 @@ AI_PROVIDER="groq"                  # groq | gemini | openrouter | openai
 GROQ_API_KEY=""                     # Бесплатный ключ console.groq.com (LLM + Whisper STT)
 GROQ_MODEL="llama-3.3-70b-versatile"
 GEMINI_API_KEY=""                   # Бесплатный ключ aistudio.google.com
-GEMINI_MODEL="gemini-2.5-flash"
+GEMINI_MODEL="gemini-4-hydrogen"
 OPENROUTER_API_KEY=""
 OPENROUTER_MODEL="meta-llama/llama-3.3-70b-instruct:free"
 OPENAI_API_KEY=""

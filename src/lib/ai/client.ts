@@ -117,12 +117,19 @@ async function callOpenAiCompatible(
   return content;
 }
 
-async function callGemini(
+const GEMINI_FALLBACK_MODELS = [
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3-flash-preview",
+];
+
+async function callGeminiSingleModel(
   apiKey: string,
   model: string,
   systemPrompt: string,
   userPrompt: string
-): Promise<string> {
+): Promise<{ ok: true; content: string } | { ok: false; status: number; errText: string }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -149,9 +156,7 @@ async function callGemini(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new AiProviderError(
-      `Gemini API вернул ${res.status}: ${errText.slice(0, 300)}`
-    );
+    return { ok: false, status: res.status, errText };
   }
 
   const data = (await res.json()) as {
@@ -163,7 +168,49 @@ async function callGemini(
   if (!content) {
     throw new AiProviderError("Gemini API вернул пустой ответ");
   }
-  return content;
+  return { ok: true, content };
+}
+
+async function callGemini(
+  apiKey: string,
+  configuredModel: string,
+  systemPrompt: string,
+  userPrompt: string
+): Promise<string> {
+  const candidates = Array.from(
+    new Set([configuredModel, ...GEMINI_FALLBACK_MODELS].filter(Boolean))
+  );
+
+  let lastStatus = 502;
+  let lastErrText = "";
+
+  for (const model of candidates) {
+    const result = await callGeminiSingleModel(
+      apiKey,
+      model,
+      systemPrompt,
+      userPrompt
+    );
+    if (result.ok) {
+      return result.content;
+    }
+
+    lastStatus = result.status;
+    lastErrText = result.errText;
+
+    const isModelUnavailable =
+      result.status === 404 ||
+      /not found|not supported|deprecated|unknown model/i.test(result.errText);
+    if (!isModelUnavailable) {
+      throw new AiProviderError(
+        `Gemini API (${model}) вернул ${result.status}: ${result.errText.slice(0, 300)}`
+      );
+    }
+  }
+
+  throw new AiProviderError(
+    `Gemini API вернул ${lastStatus}: ${lastErrText.slice(0, 300)}`
+  );
 }
 
 async function invokeProvider(
