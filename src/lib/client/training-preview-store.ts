@@ -51,6 +51,13 @@ export function getPreviewSession(id: string): TrainingSessionData | null {
   return all[id] ?? null;
 }
 
+export function listPreviewSessions(): TrainingSessionData[] {
+  const all = readAllSessions();
+  return Object.values(all).sort(
+    (a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime()
+  );
+}
+
 export function savePreviewSession(session: TrainingSessionData): void {
   const all = readAllSessions();
   all[session.id] = session;
