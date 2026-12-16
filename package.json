@@ -11,7 +11,9 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "bot:dev": "tsx scripts/bot-dev.ts",
-    "bot:webhook": "tsx scripts/set-webhook.ts"
+    "bot:webhook": "tsx scripts/set-webhook.ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
@@ -42,6 +44,7 @@
     "neonctl": "^9.15.5",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.23.16",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2"
   }
 }

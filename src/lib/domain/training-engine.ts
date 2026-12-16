@@ -143,7 +143,7 @@ function serializeMessage(
   };
 }
 
-function computeNormalizedScore(
+export function computeNormalizedScore(
   criteria: Array<{ score: number; maxScore?: number }>
 ): number {
   const totalScore = criteria.reduce((acc, c) => acc + c.score, 0);
