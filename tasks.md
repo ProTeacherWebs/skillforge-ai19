@@ -55,10 +55,10 @@
 - [x] **7.4** Подключить страницы `/dashboard`, `/history`, `/mistakes` и `/learning-plan` к реальным серверным API и PostgreSQL.
 
 ## Шаг 8. Открытое API конструктора резюме и встроенный Telegram-бот
-- [ ] **8.1** Реализовать публичное API `POST /api/integrations/resume-bridge` (CORS, Zod-валидация, сохранение в `resume_bridge_sessions`, выдача `shortCode`, `webUrl`, `telegramUrl`) и `GET /api/integrations/resume-bridge/[code]`, подключить `/r/[code]` и `/integrations`.
-- [ ] **8.2** Реализовать `grammY` бота (`src/lib/telegram/bot.ts`, `keyboards.ts`, `handlers.ts`) с состоянием в БД (`telegram_bot_states`) и 100% управлением через Inline-кнопки: выбор направления или своей темы, выбор навыка, подсказка, следующий вопрос, завершение с итогами.
-- [ ] **8.3** Подключить обработку текстовых и голосовых (`voice` → Whisper STT) ответов в боте, deep-link `?start=rb_<shortCode>` от конструктора резюме и привязку Telegram к веб-профилю (`/api/telegram/link`).
-- [ ] **8.4** Реализовать `POST /api/telegram/webhook` (с проверкой `X-Telegram-Bot-Api-Secret-Token` для Vercel) и локальный polling-скрипт `npm run bot:dev` + `npm run bot:webhook`.
+- [x] **8.1** Реализовать публичное API `POST /api/integrations/resume-bridge` (CORS, Zod-валидация, сохранение в `resume_bridge_sessions`, выдача `shortCode`, `webUrl`, `telegramUrl`) и `GET /api/integrations/resume-bridge/[code]`, подключить `/r/[code]` и `/integrations`.
+- [x] **8.2** Реализовать `grammY` бота (`src/lib/telegram/bot.ts`, `keyboards.ts`, `handlers.ts`) с состоянием в БД (`telegram_bot_states`) и 100% управлением через Inline-кнопки: выбор направления или своей темы, выбор навыка, подсказка, следующий вопрос, завершение с итогами.
+- [x] **8.3** Подключить обработку текстовых и голосовых (`voice` → Whisper STT) ответов в боте, deep-link `?start=rb_<shortCode>` от конструктора резюме и привязку Telegram к веб-профилю (`/api/telegram/link`).
+- [x] **8.4** Реализовать `POST /api/telegram/webhook` (с проверкой `X-Telegram-Bot-Api-Secret-Token` для Vercel) и локальный polling-скрипт `npm run bot:dev` + `npm run bot:webhook`.
 
 ---
 

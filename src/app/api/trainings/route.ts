@@ -6,6 +6,7 @@ import {
   listUserTrainingSessions,
   startTrainingSession,
 } from "@/lib/domain/training-engine";
+import { claimResumeBridgeForUser } from "@/lib/domain/resume-bridge";
 import type { TrainingSessionConfig } from "@/lib/domain/training-types";
 
 const StartTrainingSchema = z.object({
@@ -125,6 +126,10 @@ export async function POST(req: Request) {
       sourceChannel: resumeBridgeId ? "resume_bridge" : "web",
       config,
     });
+
+    if (user?.id && resumeBridgeId) {
+      await claimResumeBridgeForUser(resumeBridgeId, user.id).catch(() => undefined);
+    }
 
     return NextResponse.json({ session }, { status: 201 });
   } catch (err) {

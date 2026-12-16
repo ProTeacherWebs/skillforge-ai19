@@ -9,13 +9,16 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "db:push": "drizzle-kit push",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "bot:dev": "tsx scripts/bot-dev.ts",
+    "bot:webhook": "tsx scripts/set-webhook.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.4",
+    "grammy": "^1.48.0",
     "jose": "^6.3.1",
     "lucide-react": "^0.511.0",
     "next": "^15.3.0",
@@ -38,6 +41,7 @@
     "eslint-config-next": "^15.3.0",
     "neonctl": "^9.15.5",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.8.0"
   }
 }
