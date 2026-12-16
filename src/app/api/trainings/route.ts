@@ -63,15 +63,39 @@ const StartTrainingSchema = z.object({
   customTopic: z.string().trim().max(2000).optional(),
   customScenarioId: z.string().trim().optional(),
   resumeBridgeId: z.string().trim().optional(),
+  mistakeItemId: z.string().trim().optional(),
+  learningPlanItemId: z.string().trim().optional(),
 });
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const user = await getCurrentUser();
     if (!user) {
       return NextResponse.json({ sessions: [], authenticated: false });
     }
-    const sessions = await listUserTrainingSessions(user.id);
+    const { searchParams } = new URL(req.url);
+    const rawTrack = searchParams.get("track");
+    const rawStatus = searchParams.get("status");
+    const rawQuery = searchParams.get("q") ?? undefined;
+    const rawLimit = searchParams.get("limit");
+    const rawOffset = searchParams.get("offset");
+
+    const track =
+      rawTrack === "sales" || rawTrack === "interview" ? rawTrack : undefined;
+    const status =
+      rawStatus === "active" || rawStatus === "completed"
+        ? rawStatus
+        : undefined;
+    const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
+    const offset = rawOffset ? Number.parseInt(rawOffset, 10) : undefined;
+
+    const sessions = await listUserTrainingSessions(user.id, {
+      track,
+      status,
+      query: rawQuery,
+      limit: Number.isFinite(limit) ? limit : undefined,
+      offset: Number.isFinite(offset) ? offset : undefined,
+    });
     return NextResponse.json({ sessions, authenticated: true });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Ошибка загрузки сессий";

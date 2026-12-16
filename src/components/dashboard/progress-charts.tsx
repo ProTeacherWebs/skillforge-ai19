@@ -14,6 +14,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { ProgressBar } from "@/components/ui/progress-bar";
 
 export interface ScoreTrendPoint {
   label: string;
@@ -59,51 +60,57 @@ export function ProgressCharts({
               Динамика оценок (0–100)
             </h3>
             <p className="text-xs text-ink-secondary">
-              Средний балл по последним тренировочным сессиям
+              Средний балл по последним оценённым сессиям
             </p>
           </div>
         </div>
 
-        <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
-              data={trendData}
-              margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
-                axisLine={{ stroke: "var(--border-default)" }}
-                tickLine={false}
-              />
-              <YAxis
-                domain={[0, 100]}
-                tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
-                axisLine={{ stroke: "var(--border-default)" }}
-                tickLine={false}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-strong)",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                  color: "var(--text-primary)",
-                }}
-              />
-              <Area
-                type="monotone"
-                dataKey="score"
-                name="Балл"
-                stroke="var(--accent-primary)"
-                strokeWidth={2}
-                fill="var(--accent-primary)"
-                fillOpacity={0.14}
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        </div>
+        {trendData.length === 0 ? (
+          <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-border-strong bg-canvas px-6 text-center text-xs text-ink-secondary">
+            Пройдите и завершите первую тренировку, чтобы увидеть график динамики оценок.
+          </div>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={trendData}
+                margin={{ top: 8, right: 12, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--border-default)" />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
+                  axisLine={{ stroke: "var(--border-default)" }}
+                  tickLine={false}
+                />
+                <YAxis
+                  domain={[0, 100]}
+                  tick={{ fontSize: 11, fill: "var(--text-tertiary)" }}
+                  axisLine={{ stroke: "var(--border-default)" }}
+                  tickLine={false}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-strong)",
+                    borderRadius: "8px",
+                    fontSize: "12px",
+                    color: "var(--text-primary)",
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="score"
+                  name="Балл"
+                  stroke="var(--accent-primary)"
+                  strokeWidth={2}
+                  fill="var(--accent-primary)"
+                  fillOpacity={0.14}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
 
       {/* Skill Radar */}
@@ -117,34 +124,58 @@ export function ProgressCharts({
           </p>
         </div>
 
-        <div className="h-64 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <RadarChart data={radarData} outerRadius="70%">
-              <PolarGrid stroke="var(--border-default)" />
-              <PolarAngleAxis
-                dataKey="skill"
-                tick={{ fontSize: 11, fill: "var(--text-secondary)" }}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: "var(--bg-surface)",
-                  borderColor: "var(--border-strong)",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                  color: "var(--text-primary)",
-                }}
-              />
-              <Radar
-                name="Оценка"
-                dataKey="score"
-                stroke="var(--accent-interview)"
-                fill="var(--accent-interview)"
-                fillOpacity={0.22}
-                strokeWidth={2}
-              />
-            </RadarChart>
-          </ResponsiveContainer>
-        </div>
+        {radarData.length === 0 ? (
+          <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-border-strong bg-canvas px-6 text-center text-xs text-ink-secondary">
+            Навыки появятся на радаре после первых оценённых тренировок.
+          </div>
+        ) : radarData.length < 3 ? (
+          <div className="flex h-64 flex-col justify-center gap-4 rounded-lg border border-border-default bg-canvas p-4">
+            <p className="text-xs text-ink-secondary">
+              Для радар-диаграммы нужно минимум 3 разных навыка. Текущие показатели:
+            </p>
+            <div className="flex flex-col gap-3">
+              {radarData.map((point) => (
+                <ProgressBar
+                  key={point.skill}
+                  value={point.score}
+                  max={100}
+                  label={point.skill}
+                  showPercent
+                  tone="interview"
+                />
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <RadarChart data={radarData} outerRadius="70%">
+                <PolarGrid stroke="var(--border-default)" />
+                <PolarAngleAxis
+                  dataKey="skill"
+                  tick={{ fontSize: 11, fill: "var(--text-secondary)" }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-strong)",
+                    borderRadius: "8px",
+                    fontSize: "12px",
+                    color: "var(--text-primary)",
+                  }}
+                />
+                <Radar
+                  name="Оценка"
+                  dataKey="score"
+                  stroke="var(--accent-interview)"
+                  fill="var(--accent-interview)"
+                  fillOpacity={0.22}
+                  strokeWidth={2}
+                />
+              </RadarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
       </div>
     </div>
   );

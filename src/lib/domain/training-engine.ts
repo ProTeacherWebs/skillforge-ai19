@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray } from "drizzle-orm";
 import { generateJsonWithSchema } from "@/lib/ai/client";
 import {
   buildEvaluatePrompt,
@@ -17,18 +17,27 @@ import {
 import {
   evaluations,
   getDb,
-  mistakeItems,
-  skillProfiles,
+  learningPlanItems,
+  learningPlans,
   trainingMessages,
   trainingSessions,
 } from "@/lib/db";
+import { isValidUuid } from "@/lib/utils";
+import {
+  recordSkillProfileScore,
+  resolveAdaptiveDifficulty,
+} from "./adaptive";
 import { INTERVIEW_FORMATS } from "./interviews";
 import { SALES_FORMATS } from "./methodologies";
+import { processEvaluationMistakes } from "./mistakes";
 import type {
   AnswerEvaluation,
+  ConcreteDifficulty,
   DifficultyLevel,
   MethodologyCheck,
   QuizOption,
+  Track,
+  TrainingFormat,
   TrainingMessage,
   TrainingSessionConfig,
   TrainingSessionData,
@@ -62,14 +71,9 @@ export class SessionCompletedError extends Error {
   }
 }
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { isValidUuid };
 
-export function isValidUuid(id: string): boolean {
-  return UUID_REGEX.test(id);
-}
-
-function resolveSkillTag(config: TrainingSessionConfig): string {
+export function resolveSkillTag(config: TrainingSessionConfig): string {
   if (config.track === "sales") {
     return config.methodology ?? "sales_general";
   }
@@ -93,36 +97,6 @@ function buildSessionTopic(config: TrainingSessionConfig): string {
   const fmt =
     INTERVIEW_FORMATS.find((f) => f.id === config.format)?.title ?? "Интервью";
   return `${config.interviewSpecialization || config.interviewDomain || "Собеседование"} · ${fmt}`;
-}
-
-async function resolveEffectiveDifficulty(
-  userId: string | null | undefined,
-  config: TrainingSessionConfig
-): Promise<Exclude<DifficultyLevel, "adaptive">> {
-  if (config.difficulty !== "adaptive") {
-    return config.difficulty;
-  }
-
-  if (!userId) return "middle";
-
-  const db = getDb();
-  const skillTag = resolveSkillTag(config);
-  const [profile] = await db
-    .select()
-    .from(skillProfiles)
-    .where(
-      and(
-        eq(skillProfiles.userId, userId),
-        eq(skillProfiles.track, config.track),
-        eq(skillProfiles.skillTag, skillTag)
-      )
-    )
-    .limit(1);
-
-  if (!profile) return "middle";
-  const diff = profile.currentDifficulty as Exclude<DifficultyLevel, "adaptive">;
-  if (config.track === "sales" && diff === "lead") return "senior";
-  return diff;
 }
 
 function serializeMessage(
@@ -265,10 +239,12 @@ export async function startTrainingSession(params: {
   sourceChannel?: "web" | "telegram" | "resume_bridge";
   config: TrainingSessionConfig;
 }): Promise<TrainingSessionData> {
-  const effectiveDifficulty = await resolveEffectiveDifficulty(
-    params.userId,
-    params.config
-  );
+  const { effectiveDifficulty } = await resolveAdaptiveDifficulty({
+    userId: params.userId,
+    track: params.config.track,
+    skillTag: resolveSkillTag(params.config),
+    requestedDifficulty: params.config.difficulty,
+  });
   const totalSteps = params.config.format === "sales_copy" ? 3 : 5;
 
   const { data: initialTask } = await generateJsonWithSchema({
@@ -410,35 +386,28 @@ export async function submitTrainingAnswer(params: {
     })
     .returning();
 
-  const hasMissedStep = Boolean(
-    aiResult.evaluation.methodologyChecks?.some((c) => c.status === "missed")
-  );
-  if (normalizedScore < 70 || hasMissedStep) {
-    const promptMsg = [...history]
-      .reverse()
-      .find(
-        (m) => m.role === "assistant" && m.stepNumber === session.currentStep
-      );
-    await db.insert(mistakeItems).values({
-      userId: session.userId,
-      telegramUserId: session.telegramUserId,
-      sessionId: session.id,
-      evaluationId: savedEval.id,
-      track: session.track,
-      skillTag,
-      questionPrompt: promptMsg?.content ?? session.topic,
-      userAnswer: answerText,
-      weaknesses:
-        aiResult.evaluation.weaknesses.length > 0
-          ? aiResult.evaluation.weaknesses
-          : ["Оценка ниже порога 70 или пропущен обязательный этап методики"],
-      targetGuidance:
-        aiResult.evaluation.recommendations[0] ??
-        aiResult.evaluation.improvedAnswer,
-      lastScore: normalizedScore,
-      status: "open",
-    });
-  }
+  const promptMsg = [...history]
+    .reverse()
+    .find(
+      (m) => m.role === "assistant" && m.stepNumber === session.currentStep
+    );
+
+  await processEvaluationMistakes({
+    sessionId: session.id,
+    userId: session.userId,
+    telegramUserId: session.telegramUserId,
+    track: session.track as Track,
+    skillTag,
+    evaluationId: savedEval.id,
+    score: normalizedScore,
+    methodologyChecks: aiResult.evaluation.methodologyChecks ?? null,
+    questionPrompt: promptMsg?.content ?? session.topic,
+    userAnswer: answerText,
+    weaknesses: aiResult.evaluation.weaknesses,
+    recommendations: aiResult.evaluation.recommendations,
+    improvedAnswer: aiResult.evaluation.improvedAnswer,
+    mistakeItemId: config.mistakeItemId ?? null,
+  });
 
   const isLastStep = session.currentStep >= session.totalSteps;
 
@@ -631,10 +600,11 @@ export async function completeTrainingSession(
         )
       : null;
 
+  const config = session.config as unknown as TrainingSessionConfig;
+
   let summary: TrainingSessionSummary | null = null;
   if (evalRows.length > 0) {
     try {
-      const config = session.config as unknown as TrainingSessionConfig;
       const effectiveDifficulty = session.difficultyEffective as Exclude<
         DifficultyLevel,
         "adaptive"
@@ -679,15 +649,134 @@ export async function completeTrainingSession(
     })
     .where(eq(trainingSessions.id, session.id));
 
+  if (session.userId && avgScore !== null) {
+    await recordSkillProfileScore({
+      userId: session.userId,
+      track: session.track as Track,
+      skillTag: resolveSkillTag(config),
+      score: avgScore,
+      sessionDifficulty: session.difficultyEffective as ConcreteDifficulty,
+    });
+
+    if (config.learningPlanItemId && isValidUuid(config.learningPlanItemId)) {
+      const [planItem] = await db
+        .select({
+          id: learningPlanItems.id,
+          targetScore: learningPlanItems.targetScore,
+        })
+        .from(learningPlanItems)
+        .innerJoin(
+          learningPlans,
+          eq(learningPlanItems.planId, learningPlans.id)
+        )
+        .where(
+          and(
+            eq(learningPlanItems.id, config.learningPlanItemId),
+            eq(learningPlans.userId, session.userId)
+          )
+        )
+        .limit(1);
+
+      if (planItem && avgScore >= planItem.targetScore) {
+        await db
+          .update(learningPlanItems)
+          .set({
+            status: "completed",
+            completedAt: new Date(),
+          })
+          .where(eq(learningPlanItems.id, planItem.id));
+      }
+    }
+  }
+
   return getTrainingSessionDto(session.id);
 }
 
-export async function listUserTrainingSessions(userId: string) {
+export interface TrainingSessionListItemDto {
+  id: string;
+  topic: string;
+  track: Track;
+  format: TrainingFormat;
+  status: "active" | "completed";
+  isExamMode: boolean;
+  difficultyRequested: DifficultyLevel;
+  difficultyEffective: ConcreteDifficulty;
+  currentStep: number;
+  totalSteps: number;
+  evaluationsCount: number;
+  averageScore: number | null;
+  sourceChannel: string;
+  startedAt: string;
+  completedAt: string | null;
+  config: TrainingSessionConfig;
+}
+
+export async function listUserTrainingSessions(
+  userId: string,
+  filters?: {
+    track?: Track;
+    status?: "active" | "completed";
+    query?: string;
+    limit?: number;
+    offset?: number;
+  }
+): Promise<TrainingSessionListItemDto[]> {
   const db = getDb();
-  return db
+  const conditions = [eq(trainingSessions.userId, userId)];
+  if (filters?.track) {
+    conditions.push(eq(trainingSessions.track, filters.track));
+  }
+  if (filters?.status) {
+    conditions.push(eq(trainingSessions.status, filters.status));
+  }
+  const trimmedQuery = filters?.query?.trim();
+  if (trimmedQuery) {
+    conditions.push(ilike(trainingSessions.topic, `%${trimmedQuery}%`));
+  }
+
+  const limit = Math.max(1, Math.min(100, filters?.limit ?? 50));
+  const offset = Math.max(0, filters?.offset ?? 0);
+
+  const rows = await db
     .select()
     .from(trainingSessions)
-    .where(eq(trainingSessions.userId, userId))
+    .where(and(...conditions))
     .orderBy(desc(trainingSessions.startedAt))
-    .limit(50);
+    .limit(limit)
+    .offset(offset);
+
+  if (rows.length === 0) return [];
+
+  const sessionIds = rows.map((r) => r.id);
+  const evalRows = await db
+    .select({ sessionId: evaluations.sessionId })
+    .from(evaluations)
+    .where(inArray(evaluations.sessionId, sessionIds));
+
+  const countsMap = new Map<string, number>();
+  for (const ev of evalRows) {
+    countsMap.set(ev.sessionId, (countsMap.get(ev.sessionId) ?? 0) + 1);
+  }
+
+  return rows.map((r) => {
+    const hideScore = r.isExamMode && r.status === "active";
+    return {
+      id: r.id,
+      topic: r.topic,
+      track: r.track as Track,
+      format: r.format as TrainingFormat,
+      status: r.status as "active" | "completed",
+      isExamMode: r.isExamMode,
+      difficultyRequested: r.difficultyRequested as DifficultyLevel,
+      difficultyEffective: r.difficultyEffective as ConcreteDifficulty,
+      currentStep: r.currentStep,
+      totalSteps: r.totalSteps,
+      evaluationsCount: countsMap.get(r.id) ?? 0,
+      averageScore: hideScore ? null : r.averageScore,
+      sourceChannel: r.sourceChannel,
+      startedAt: r.startedAt.toISOString(),
+      completedAt: r.completedAt?.toISOString() ?? null,
+      config: r.config as unknown as TrainingSessionConfig,
+    };
+  });
 }

@@ -64,8 +64,36 @@ export const SessionSummaryAiSchema = z.object({
   nextSteps: z.array(z.string()).default([]),
 });
 
+export const LearningPlanItemAiSchema = z.object({
+  track: z.enum(["sales", "interview"]),
+  skillTag: z.string().min(1).max(120),
+  title: z.string().min(3).max(200),
+  description: z.string().min(10).max(1000),
+  recommendedFormat: z.enum([
+    "client_simulation",
+    "objection_handling",
+    "sales_copy",
+    "product_pitch",
+    "free_answer",
+    "quiz",
+    "real_interview",
+    "case_study",
+    "bug_hunt",
+  ]),
+  recommendedDifficulty: z.enum(["junior", "middle", "senior", "lead"]),
+  targetScore: z.number().int().min(60).max(95).default(80),
+});
+
+export const LearningPlanAiSchema = z.object({
+  title: z.string().min(3).max(200),
+  goal: z.string().min(3).max(400),
+  summary: z.string().min(10).max(1200),
+  items: z.array(LearningPlanItemAiSchema).min(3).max(8),
+});
+
 export type GeneratedTaskAi = z.infer<typeof GeneratedTaskSchema>;
 export type EvaluationAi = z.infer<typeof EvaluationAiSchema>;
 export type EvaluateAndContinueAi = z.infer<typeof EvaluateAndContinueSchema>;
 export type VacancyAnalysisAi = z.infer<typeof VacancyAnalysisAiSchema>;
 export type SessionSummaryAi = z.infer<typeof SessionSummaryAiSchema>;
+export type LearningPlanAi = z.infer<typeof LearningPlanAiSchema>;

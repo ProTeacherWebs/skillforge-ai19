@@ -276,3 +276,105 @@ ${evalSummary || "Ответы не оценивались."}
   "nextSteps": ["Следующий практический шаг 1", "Следующий шаг 2"]
 }`;
 }
+
+export function buildLearningPlanPrompt(params: {
+  userName: string;
+  targetRole: string;
+  specialization: string;
+  defaultDifficulty: string;
+  customGoal?: string;
+  openMistakes: Array<{
+    track: string;
+    skillTag: string;
+    lastScore: number;
+    weaknesses: string[];
+  }>;
+  skillProfiles: Array<{
+    track: string;
+    skillTag: string;
+    currentDifficulty: string;
+    avgScore: number;
+    attemptsCount: number;
+  }>;
+  recentSessions: Array<{
+    topic: string;
+    track: string;
+    averageScore: number | null;
+    status: string;
+  }>;
+}): string {
+  const mistakesBlock =
+    params.openMistakes.length > 0
+      ? params.openMistakes
+          .map(
+            (m) =>
+              `- [${m.track}] ${m.skillTag} (балл ${m.lastScore}/100): ${m.weaknesses.join("; ")}`
+          )
+          .join("\n")
+      : "Открытых ошибок пока нет.";
+
+  const profilesBlock =
+    params.skillProfiles.length > 0
+      ? params.skillProfiles
+          .map(
+            (p) =>
+              `- [${p.track}] ${p.skillTag}: уровень ${p.currentDifficulty}, средний балл ${p.avgScore}/100 (${p.attemptsCount} попыток)`
+          )
+          .join("\n")
+      : "Профиль навыков пока не сформирован.";
+
+  const sessionsBlock =
+    params.recentSessions.length > 0
+      ? params.recentSessions
+          .map(
+            (s) =>
+              `- [${s.track}] ${s.topic} (${s.status}, балл: ${s.averageScore ?? "—"})`
+          )
+          .join("\n")
+      : "Сессий ещё не было.";
+
+  return `Составь персональный практический план обучения на 1–2 недели (от 4 до 6 модулей) для пользователя платформы SkillForge AI.
+
+Профиль пользователя:
+- Имя: ${params.userName}
+- Целевая роль: ${params.targetRole || "Универсальный специалист (продажи и собеседования)"}
+- Специализация: ${params.specialization || "Не указана"}
+- Базовый уровень: ${params.defaultDifficulty || "adaptive"}
+${params.customGoal ? `- Явная цель на этот план: ${params.customGoal}` : ""}
+
+Открытые ошибки к отработке:
+${mistakesBlock}
+
+Текущие профили навыков:
+${profilesBlock}
+
+Недавние тренировки:
+${sessionsBlock}
+
+Правила генерации модулей:
+1. В первую очередь закрой открытые ошибки и слабые навыки (балл < 75), затем добавь модули для целевой роли.
+2. Допустимые значения "recommendedFormat":
+   - для track = "sales": "client_simulation" | "objection_handling" | "sales_copy" | "product_pitch"
+   - для track = "interview": "free_answer" | "quiz" | "real_interview" | "case_study" | "bug_hunt"
+3. Для track = "sales" в поле "skillTag" указывай конкретный код методики из списка: PAS, AIDA, BAB, 4P, 4U, FAB, ACCA, PASTOR, QUEST, SLAP, STAR, HSO.
+4. Для track = "sales" максимальный "recommendedDifficulty" — "senior" (не используй "lead" для продаж).
+5. "targetScore" — целое число от 75 до 90.
+
+Верни JSON строго следующей структуры:
+{
+  "title": "Краткое название плана",
+  "goal": "Сформулированная цель обучения",
+  "summary": "Краткая стратегия на 1–2 недели с учётом слабых мест",
+  "items": [
+    {
+      "track": "sales",
+      "skillTag": "PAS",
+      "title": "Название модуля",
+      "description": "Что именно отработать и на что обратить внимание",
+      "recommendedFormat": "objection_handling",
+      "recommendedDifficulty": "middle",
+      "targetScore": 80
+    }
+  ]
+}`;
+}

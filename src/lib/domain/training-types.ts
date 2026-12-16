@@ -28,6 +28,8 @@ export type DifficultyLevel =
   | "lead"
   | "adaptive";
 
+export type ConcreteDifficulty = Exclude<DifficultyLevel, "adaptive">;
+
 export type MethodologyCode =
   | "PAS"
   | "AIDA"
@@ -137,6 +139,9 @@ export interface TrainingSessionConfig {
   vacancyText?: string;
   vacancyAnalysis?: VacancyAnalysis;
   customTopic?: string;
+  // Contextual references
+  mistakeItemId?: string;
+  learningPlanItemId?: string;
 }
 
 export interface TrainingSessionSummary {
